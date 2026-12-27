@@ -4,4 +4,6 @@
 
     npm install
     npm run dev      # играть в режиме разработки (адрес появится в терминале)
-    npm run build    # сборка в папку dist
+    npm run build    # сборка в dist/app.html
+
+Файл `index.html` в корне собирается автоматически (GitHub Actions) — вручную его не правьте.
