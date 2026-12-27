@@ -20,7 +20,7 @@ const LINES = [
 export function createFlight(ctx: Ctx): Level {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x2a2458, 0.0042);
-  const camera = new THREE.PerspectiveCamera(66, 1, 0.1, 1500);
+  const camera = new THREE.PerspectiveCamera(76, 1, 0.1, 1500);
   const rand = rng(91);
   const moonDir = new V3(0.15, 0.22, -1).normalize();
   const sky = skyDome(0x040620, 0x3b2b70, 0x171334, moonDir, 0x8090d0);
@@ -77,11 +77,15 @@ export function createFlight(ctx: Ctx): Level {
   rider.position.set(0, 0.36, 0.75);
   rider.scale.setScalar(1.15);
   rider.rotation.y = Math.PI;
+  // вид из глаз: свои туловище и голову не рисуем, руки и ноги остаются
+  rider.children[0].visible = rider.children[1].visible = false;
   mount.add(rider);
   const god = makeOldGod();
   god.group.scale.setScalar(0.38);
-  god.group.position.set(0, 0.12, -0.55);
-  god.group.rotation.y = Math.PI;
+  const godSeat = new V3(1.25, 0.12, -1.1);
+  const godShoulder = new V3(0.75, 0.3, 0.15);
+  god.group.position.copy(godSeat);
+  god.group.rotation.y = -0.6;
   mount.add(god.group);
 
   const TRAIL = 300;
@@ -103,8 +107,10 @@ export function createFlight(ctx: Ctx): Level {
 
   const pos = new V3();
   let vx = 0, vy = 0, caught = 0, next = 0, ending = -1, elapsed = 0;
-  camera.position.set(0, 5, 11);
-  ctx.hud({ chapter: "Полёт вдвоём", title: "Ты, Старый Бог и бабочка", objective: "Правь бабочкой сквозь кольца (WASD / стрелки / мышь)", counter: `Кольца 0 / ${RINGS}`, timer: null });
+  const EYE = new V3(0, 1.5, 0.7);
+  let lookYaw = 0, lookPitch = -0.2;
+  camera.position.copy(EYE);
+  ctx.hud({ chapter: "Полёт вдвоём", title: "Ты, Старый Бог и бабочка", objective: "Правь бабочкой сквозь кольца (WASD / стрелки / джойстик), мышь или палец — осмотреться", counter: `Кольца 0 / ${RINGS}`, timer: null });
   ctx.say("«Держись, — говорит Бог. — Я сам боюсь высоты».", 6);
 
   return {
@@ -122,8 +128,8 @@ export function createFlight(ctx: Ctx): Level {
     update(dt, t, input) {
       elapsed += dt;
       const free = ending < 0;
-      const ix = free ? M.clamp(input.x + input.lookX * 0.12, -1, 1) : 0;
-      const iy = free ? M.clamp(input.y + (input.up ? 1 : 0) - (input.down ? 1 : 0) - input.lookY * 0.12, -1, 1) : 0;
+      const ix = free ? M.clamp(input.x, -1, 1) : 0;
+      const iy = free ? M.clamp(input.y + (input.up ? 1 : 0) - (input.down ? 1 : 0), -1, 1) : 0;
       vx += (ix * 13 - vx) * Math.min(1, dt * 2.5);
       vy += (iy * 9 - vy) * Math.min(1, dt * 2.5);
       pos.x = M.clamp(pos.x + vx * dt, -28, 28);
@@ -141,10 +147,20 @@ export function createFlight(ctx: Ctx): Level {
         ti = (ti + 1) % TRAIL;
       }
       p.needsUpdate = true;
-      const cam = new V3(pos.x * 0.92 + Math.sin(t * 0.2) * 1.2, pos.y + 4.6, pos.z + 9.5);
-      camera.position.lerp(cam, 1 - Math.exp(-dt * 4));
-      camera.position.z = cam.z;
-      camera.lookAt(pos.x, pos.y + 0.9, pos.z - 6);
+      if (free) {
+        lookYaw = M.clamp(lookYaw - input.lookX * 0.004, -2.6, 2.6);
+        lookPitch = M.clamp(lookPitch - input.lookY * 0.004, -1.1, 0.8);
+      } else {
+        // Бог склоняется на плечо, взгляд мягко поворачивается к нему
+        const k = Math.min(1, dt * 0.8);
+        god.group.position.lerp(godShoulder, k);
+        god.group.rotation.z += (0.3 - god.group.rotation.z) * k;
+        lookYaw += (-0.75 - lookYaw) * k;
+        lookPitch += (-0.05 - lookPitch) * k;
+      }
+      mount.updateMatrixWorld();
+      camera.position.copy(EYE).applyMatrix4(mount.matrixWorld);
+      camera.rotation.set(lookPitch + mount.rotation.x * 0.6, lookYaw + mount.rotation.y, mount.rotation.z * 0.6, "YXZ");
       sky.position.copy(camera.position);
       stars.position.copy(camera.position);
       moon.position.copy(camera.position).addScaledVector(moonDir, 350);
