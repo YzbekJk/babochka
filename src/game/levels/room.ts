@@ -336,7 +336,7 @@ export function createRoom(ctx: Ctx): Level {
         if (stage === 1 && timeLeft < 11) {
           stage = 2;
           ctx.say("ОН УЖЕ ЗДЕСЬ. Звёзды гаснут в форме бабочки.", 4);
-          ctx.sound.boom();
+          ctx.sound.godArrives();
           god.group.visible = true;
         }
         if (god.group.visible) god.group.position.z = -12 + THREE.MathUtils.clamp((11 - timeLeft) / 11, 0, 1) * 5;

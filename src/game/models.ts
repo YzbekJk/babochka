@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { fbm, glowTexture, noiseTexture, rng, wingTexture, type WingKind } from "./textures";
+import { glowTexture, noiseTexture, rng, wingTexture, type WingKind } from "./textures";
 
 const V3 = THREE.Vector3;
 
@@ -193,130 +193,155 @@ export interface OldGod {
 export function makeOldGod(): OldGod {
   const group = new THREE.Group();
   const r = rng(42);
-  const bump = noiseTexture([3, 3], 30);
-  const skin = new THREE.MeshPhysicalMaterial({
-    color: 0x39534a, roughness: 0.55, bumpMap: bump, bumpScale: 4,
-    clearcoat: 0.45, clearcoatRoughness: 0.35, sheen: 0.5, sheenColor: new THREE.Color(0x66ffcc),
-  });
-  const robe = new THREE.MeshStandardMaterial({ color: 0x1b1030, roughness: 0.9, bumpMap: bump, bumpScale: 3, side: THREE.DoubleSide });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xd9ad52, metalness: 1, roughness: 0.3, emissive: 0x3a2400 });
-  const bone = new THREE.MeshStandardMaterial({ color: 0x9a8d75, roughness: 0.7, bumpMap: bump, bumpScale: 2 });
+  const std = (color: number, roughness = 0.7, extra: THREE.MeshStandardMaterialParameters = {}) =>
+    new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+  const skin = new THREE.MeshPhysicalMaterial({ color: 0xe3ad93, roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color(0xff9977) });
+  const shirt = std(0x121114, 0.95, { bumpMap: noiseTexture([4, 4], 40), bumpScale: 1 });
+  const hair = std(0x241812, 0.75);
+  const black = std(0x0c0b0e, 0.45);
+  const orange = std(0xc8702c, 0.55);
+  const red = std(0x8a0d10, 0.4, { emissive: 0xff1a24, emissiveIntensity: 0.9 });
+  const lip = std(0xa85a58, 0.6);
+  const white = std(0xf2eee8, 0.3, { emissive: 0x222020 });
+  const iris = std(0x2a1a10, 0.2);
 
-  const profile = ([
-    [1.7, 0], [1.35, 0.5], [1, 1.4], [0.82, 2.3], [0.95, 3], [0.85, 3.35], [0.35, 3.65], [0.01, 3.7],
-  ] as const).map(([x, y]) => new THREE.Vector2(x, y));
-  const body = new THREE.LatheGeometry(profile, 96);
-  const bp = body.attributes.position;
-  for (let i = 0; i < bp.count; i++) {
-    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
-    const a = Math.atan2(z, x);
-    const k = 1 + Math.sin(a * 17 + y * 0.8) * 0.08 * (1 - y / 4) + (fbm(a * 4, y * 3) - 0.5) * 0.14;
-    bp.setXYZ(i, x * k, y, z * k);
-  }
-  body.computeVertexNormals();
-  group.add(mesh(body, robe));
-  const collar = mesh(new THREE.TorusGeometry(0.72, 0.07, 12, 64), gold);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 3.28;
-  group.add(collar);
+  const ball = (parent: THREE.Object3D, mat: THREE.Material, rad: number, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+    const m = mesh(new THREE.SphereGeometry(rad, 24, 18), mat);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    parent.add(m);
+    return m;
+  };
+  /** капсула от точки a до точки b */
+  const bone = (parent: THREE.Object3D, mat: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, rad: number) => {
+    const dir = b.clone().sub(a);
+    const m = mesh(new THREE.CapsuleGeometry(rad, dir.length(), 8, 16), mat);
+    m.position.copy(a).addScaledVector(dir, 0.5);
+    m.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir.normalize());
+    parent.add(m);
+    return m;
+  };
+  const tube = (parent: THREE.Object3D, mat: THREE.Material, pts: THREE.Vector3[], rad: number) => {
+    const m = mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, rad, 8), mat);
+    parent.add(m);
+    return m;
+  };
 
-  const skull = new THREE.IcosahedronGeometry(0.68, 24);
-  const sp = skull.attributes.position;
-  const v = new V3();
-  for (let i = 0; i < sp.count; i++) {
-    v.fromBufferAttribute(sp as THREE.BufferAttribute, i);
-    const n = fbm(v.x * 4 + v.y * 2, v.z * 4 - v.y * 3, 4);
-    const brow = Math.max(0, 1 - Math.abs(v.y - 0.18) * 7) * (v.z > 0 ? 0.08 : 0);
-    v.multiplyScalar(0.9 + n * 0.2 + brow);
-    sp.setXYZ(i, v.x, v.y * 1.18, v.z);
+  // кресло-трон
+  bone(group, black, new V3(0, 0.1, -0.2), new V3(0, 1.1, -0.2), 0.16);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const end = new V3(Math.cos(a) * 1.3, 0.12, Math.sin(a) * 1.3 - 0.2);
+    bone(group, black, new V3(0, 0.3, -0.2), end, 0.09);
+    ball(group, black, 0.13, end.x, 0.08, end.z);
   }
-  skull.computeVertexNormals();
+  ball(group, black, 1, 0, 1.25, 0, 1.15, 0.22, 0.95);
+  ball(group, black, 1, 0, 3.05, -0.72, 1.05, 1.95, 0.18);
+  const rimPts = [
+    new V3(-0.75, 1.25, -0.6), new V3(-1.2, 2.3, -0.55), new V3(-1.05, 3.4, -0.6), new V3(-0.95, 4.6, -0.65), new V3(0, 5.1, -0.7),
+    new V3(0.95, 4.6, -0.65), new V3(1.05, 3.4, -0.6), new V3(1.2, 2.3, -0.55), new V3(0.75, 1.25, -0.6),
+  ];
+  tube(group, orange, rimPts, 0.14);
+  tube(group, red, rimPts.map((p) => new V3(p.x * 0.88, p.y - 0.12, p.z + 0.14)), 0.025);
+
+  // ноги и туловище
+  for (const s of [-1, 1]) {
+    bone(group, black, new V3(s * 0.35, 1.5, 0), new V3(s * 0.55, 1.5, 1), 0.27);
+    bone(group, black, new V3(s * 0.55, 1.45, 1), new V3(s * 0.55, 0.35, 1.15), 0.2);
+    ball(group, black, 0.24, s * 0.55, 0.22, 1.32, 1, 0.7, 1.5);
+  }
+  ball(group, shirt, 0.6, 0, 1.75, 0, 1.15, 1, 0.8);
+  bone(group, shirt, new V3(0, 1.85, 0), new V3(0, 2.85, 0), 0.6).scale.z = 0.75;
+  bone(group, shirt, new V3(-0.6, 3.05, 0), new V3(0.6, 3.05, 0), 0.34);
+  bone(group, skin, new V3(0, 3.3, 0), new V3(0, 3.7, 0.04), 0.23);
+
+  // левая рука напрягает бицепс
+  const flex = new THREE.Group();
+  flex.position.set(0.85, 3.1, 0);
+  group.add(flex);
+  const elbow = new V3(1.35, -0.02, 0.05);
+  const fist = new V3(0.62, 1.02, 0.15);
+  bone(flex, shirt, new V3(0, 0, 0), new V3(0.3, 0, 0), 0.29);
+  bone(flex, skin, new V3(0.25, 0, 0), elbow, 0.2);
+  const bicep = ball(flex, skin, 0.3, 0.68, 0.14, 0, 1.4, 1, 1);
+  bone(flex, skin, elbow, fist, 0.15);
+  ball(flex, skin, 0.2, fist.x - 0.06, fist.y + 0.08, fist.z, 1, 1.1, 1);
+  for (let i = 0; i < 4; i++) ball(flex, skin, 0.065, fist.x - 0.22, fist.y + 0.2 - i * 0.085, fist.z + 0.08);
+
+  // правая рука оттягивает рукав
+  const sh = new V3(-0.85, 3.05, 0), el = new V3(-0.85, 2.15, 0.6), hand = new V3(0.62, 2.82, 0.62);
+  bone(group, shirt, sh, sh.clone().lerp(el, 0.45), 0.27);
+  bone(group, skin, sh.clone().lerp(el, 0.4), el, 0.18);
+  bone(group, skin, el, hand, 0.13);
+  ball(group, skin, 0.17, hand.x, hand.y, hand.z);
+  for (let i = 0; i < 3; i++) bone(group, skin, new V3(hand.x, hand.y + 0.08 - i * 0.08, hand.z), new V3(hand.x + 0.24, hand.y + 0.16 - i * 0.08, hand.z - 0.14), 0.038);
+
+  // голова
   const head = new THREE.Group();
   head.position.y = 4.1;
-  head.add(mesh(skull, skin));
   group.add(head);
-
+  ball(head, skin, 0.56, 0, 0, 0, 0.93, 1.1, 0.95);
+  ball(head, skin, 0.36, 0, -0.27, 0.15, 1, 0.85, 1);
   const eyes: THREE.Object3D[] = [];
-  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x221500, emissive: 0xffb347, emissiveIntensity: 3 });
-  const black = new THREE.MeshBasicMaterial({ color: 0 });
-  for (const [x, y, z, s] of [
-    [-0.25, 0.03, 0.62, 0.11], [0.25, 0.03, 0.62, 0.11], [0, 0.4, 0.63, 0.085],
-    [-0.47, 0.25, 0.47, 0.05], [0.47, 0.25, 0.47, 0.05],
-  ]) {
-    const eye = mesh(new THREE.SphereGeometry(s, 20, 16), eyeMat, false);
-    eye.position.set(x, y, z);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(s * 0.5, 10, 10), black);
-    pupil.scale.set(0.35, 1.5, 0.5);
-    pupil.position.z = s * 0.85;
-    eye.add(pupil);
-    const lid = mesh(new THREE.TorusGeometry(s * 1.05, s * 0.3, 8, 24), skin);
-    lid.position.copy(eye.position);
-    head.add(eye, lid);
-    eyes.push(eye);
-  }
-
-  const tentacles: { joints: THREE.Group[]; phase: number; curl: number }[] = [];
-  const tentacle = (parent: THREE.Object3D, pos: THREE.Vector3, rot: THREE.Euler, n: number, rad: number, len: number) => {
-    const root = new THREE.Group();
-    root.position.copy(pos);
-    root.rotation.copy(rot);
-    parent.add(root);
-    let cur = root;
-    const joints: THREE.Group[] = [];
-    for (let i = 0; i < n; i++) {
-      const a = rad * (1 - (i / n) * 0.85);
-      const b = rad * (1 - ((i + 1) / n) * 0.85);
-      const seg = mesh(new THREE.CylinderGeometry(a, b, len, 10, 1, true), skin);
-      seg.position.y = -len / 2;
-      cur.add(seg, mesh(new THREE.SphereGeometry(a, 10, 8), skin));
-      const next = new THREE.Group();
-      next.position.y = -len;
-      cur.add(next);
-      joints.push(next);
-      cur = next;
-    }
-    tentacles.push({ joints, phase: r() * 6.28, curl: 0.05 + r() * 0.09 });
-  };
-  for (let i = 0; i < 11; i++) {
-    const x = (i - 5) * 0.085;
-    tentacle(head, new V3(x, -0.3 - (i % 2) * 0.08, 0.56 - Math.abs(x) * 0.5),
-      new THREE.Euler(-0.35, 0, x * 0.7), 11, 0.09 - Math.abs(x) * 0.04, 0.14 + r() * 0.05);
-  }
-  const arms: THREE.Group[] = [];
   for (const s of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(s * 0.85, 3.05, 0);
-    const curve = new THREE.CatmullRomCurve3([
-      new V3(0, 0, 0), new V3(s * 0.55, -0.5, 0.15), new V3(s * 0.6, -0.9, 0.75), new V3(s * 0.35, -0.85, 1.25),
-    ]);
-    arm.add(mesh(new THREE.TubeGeometry(curve, 32, 0.19, 14), robe));
-    const hand = new THREE.Group();
-    hand.position.copy(curve.getPoint(1));
-    hand.add(mesh(new THREE.SphereGeometry(0.16, 16, 12), skin));
-    for (let f = 0; f < 4; f++)
-      tentacle(hand, new V3((f - 1.5) * 0.075, 0, 0.08), new THREE.Euler(-1.7, 0, (f - 1.5) * 0.25), 6, 0.045, 0.085);
-    arm.add(hand);
-    arms.push(arm);
-    group.add(arm);
+    const eye = new THREE.Group();
+    eye.position.set(s * 0.19, 0.06, 0.5);
+    ball(eye, white, 0.085, 0, 0, 0, 1.15, 0.7, 0.6);
+    ball(eye, iris, 0.042, 0, 0, 0.045, 1, 1, 0.6);
+    head.add(eye);
+    eyes.push(eye);
+    bone(head, hair, new V3(s * 0.09, 0.19, 0.55), new V3(s * 0.31, 0.2, 0.49), 0.028);
+    ball(head, skin, 0.12, s * 0.52, -0.02, 0, 0.5, 1, 0.8);
   }
-  const antler = (from: THREE.Vector3, dir: THREE.Vector3, len: number, rad: number, depth: number) => {
-    const to = from.clone().addScaledVector(dir, len);
-    const m = mesh(new THREE.CylinderGeometry(rad * 0.6, rad, len, 7), bone);
-    m.position.copy(from).add(to).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(new V3(0, 1, 0), dir);
-    head.add(m);
-    if (depth > 0)
-      for (let i = 0; i < 2; i++) {
-        const d = dir.clone().add(new V3((r() - 0.5) * 1.4, r() * 0.8, (r() - 0.5) * 0.9)).normalize();
-        antler(to, d, len * 0.78, rad * 0.6, depth - 1);
-      }
-  };
-  for (const s of [-1, 1]) antler(new V3(s * 0.35, 0.55, 0), new V3(s * 0.6, 0.8, -0.1).normalize(), 0.5, 0.1, 3);
+  bone(head, skin, new V3(0, 0.08, 0.53), new V3(0, -0.11, 0.6), 0.05);
+  ball(head, skin, 0.075, 0, -0.13, 0.57);
+  tube(head, lip, [new V3(-0.15, -0.29, 0.49), new V3(0, -0.31, 0.53), new V3(0.15, -0.27, 0.49)], 0.028);
 
+  // растрёпанные тёмные волосы
+  const cap = mesh(new THREE.SphereGeometry(0.6, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.47), hair);
+  cap.scale.set(0.96, 1.12, 1);
+  cap.rotation.x = -0.35;
+  cap.position.set(0, 0.04, -0.02);
+  head.add(cap);
+  for (let i = 0; i < 90; i++) {
+    const a = r() * Math.PI * 2, h = 0.2 + r() * 0.35;
+    const x = Math.cos(a) * h, z = Math.sin(a) * h * 0.95 - 0.03;
+    const y = 0.36 + Math.sqrt(Math.max(0, 0.4 - h * h)) * 0.55;
+    bone(head, hair, new V3(x, y, z), new V3(x * 1.1 + 0.14, y + 0.04 + r() * 0.12, z + (z > 0 ? 0.04 : -0.06)), 0.035 + r() * 0.03);
+  }
+
+  // наушники
+  const band = mesh(new THREE.TorusGeometry(0.66, 0.06, 10, 48, Math.PI), black);
+  band.position.set(0, 0.08, -0.06);
+  head.add(band);
+  for (const s of [-1, 1]) {
+    ball(head, black, 0.26, s * 0.62, -0.03, -0.02, 0.55, 1.1, 0.9);
+    const ring = mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 32), red);
+    ring.position.set(s * 0.77, -0.03, -0.02);
+    ring.rotation.y = Math.PI / 2;
+    head.add(ring);
+  }
+
+  // красный микрофон
+  const mic = new THREE.Group();
+  mic.position.set(-1.35, 2.75, 1.05);
+  mic.rotation.set(-0.3, 0, -0.55);
+  group.add(mic);
+  bone(mic, red, new V3(0, -0.55, 0), new V3(0, 0.05, 0), 0.19);
+  bone(mic, black, new V3(0, 0.2, 0), new V3(0, 0.55, 0), 0.21);
+  for (const y of [0.1, 0.62]) {
+    const m = mesh(new THREE.TorusGeometry(0.3, 0.025, 8, 32), black);
+    m.rotation.x = Math.PI / 2;
+    m.position.y = y;
+    mic.add(m);
+  }
+  bone(group, black, new V3(-1.55, 2.3, 0.95), new V3(-1.8, 0.1, 0.7), 0.05);
+
+  // божественный нимб
   const halo = new THREE.Group();
-  halo.position.set(0, 4.3, -0.7);
-  const haloMat = new THREE.MeshStandardMaterial({ color: 0x221100, emissive: 0xffc46b, emissiveIntensity: 1.6 });
-  for (const [rad, tube] of [[1.45, 0.018], [1.75, 0.008]]) halo.add(new THREE.Mesh(new THREE.TorusGeometry(rad, tube, 8, 128), haloMat));
+  halo.position.set(0, 4.3, -1.05);
+  const haloMat = std(0x221100, 0.6, { emissive: 0xffc46b, emissiveIntensity: 1.6 });
+  for (const [rad, t] of [[1.45, 0.018], [1.75, 0.008]]) halo.add(new THREE.Mesh(new THREE.TorusGeometry(rad, t, 8, 128), haloMat));
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), haloMat);
@@ -326,23 +351,20 @@ export function makeOldGod(): OldGod {
     halo.add(m);
   }
   group.add(halo);
-  const light = new THREE.PointLight(0xffb45a, 2.2, 8, 2);
-  light.position.set(0, 4.1, 1.3);
+  const light = new THREE.PointLight(0xffc89a, 3, 8, 2);
+  light.position.set(0.6, 4.2, 1.8);
   group.add(light);
 
   return {
     group,
     eyes,
     animate(t) {
-      for (const tn of tentacles)
-        tn.joints.forEach((j, i) => {
-          j.rotation.x = Math.sin(t * 1.4 + tn.phase - i * 0.55) * tn.curl * 1.6 + 0.03;
-          j.rotation.z = Math.cos(t * 1.1 + tn.phase - i * 0.45) * tn.curl;
-        });
       halo.rotation.z = t * 0.12;
       head.rotation.y = Math.sin(t * 0.4) * 0.12;
       head.rotation.z = Math.sin(t * 0.27) * 0.05;
-      arms.forEach((a, i) => (a.rotation.x = Math.sin(t * 0.8 + i * 2) * 0.06));
+      const pump = Math.max(0, Math.sin(t * 1.6));
+      flex.rotation.z = pump * 0.07;
+      bicep.scale.set(1.4, 1 + pump * 0.22, 1 + pump * 0.22);
       const blink = Math.sin(t * 0.9) > 0.985 ? 0.15 : 1;
       eyes.forEach((e) => (e.scale.y = blink));
     },

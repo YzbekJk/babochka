@@ -1,3 +1,5 @@
+import godClip from "../assets/old-god.mp3";
+
 export type Mood = "room" | "meadow" | "cosmos" | "flight" | "mirror";
 
 export class Sound {
@@ -7,6 +9,8 @@ export class Sound {
   private layer?: { gain: GainNode; nodes: AudioScheduledSourceNode[] };
   private timer = 0;
   muted = false;
+  private clip?: Promise<AudioBuffer | null>;
+  private clipNode?: AudioBufferSourceNode;
   voice = false;
 
   start() {
@@ -30,6 +34,10 @@ export class Sound {
     const wet = ctx.createGain();
     wet.gain.value = 0.5;
     this.verb.connect(wet).connect(this.master);
+    this.clip = fetch(godClip)
+      .then((res) => res.arrayBuffer())
+      .then((data) => ctx.decodeAudioData(data))
+      .catch(() => null);
   }
 
   suspend(on: boolean) {
@@ -67,6 +75,7 @@ export class Sound {
     if (!ctx) return;
     const now = ctx.currentTime;
     window.clearInterval(this.timer);
+    this.stopClip();
     if (this.layer) {
       this.layer.gain.gain.setTargetAtTime(0, now, 0.6);
       this.layer.nodes.forEach((n) => n.stop(now + 3));
@@ -149,6 +158,24 @@ export class Sound {
     g.connect(this.verb);
     osc.start(t);
     osc.stop(t + dur + 0.05);
+  }
+
+  /** голос Старого Бога: звучит, когда он впервые появляется */
+  godArrives() {
+    void this.clip?.then((buffer) => {
+      if (!buffer || !this.ctx) return;
+      this.stopClip();
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.connect(this.master);
+      src.start();
+      this.clipNode = src;
+    });
+  }
+
+  stopClip() {
+    this.clipNode?.stop();
+    this.clipNode = undefined;
   }
 
   chime() {
