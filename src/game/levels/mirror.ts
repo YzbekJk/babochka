@@ -180,6 +180,15 @@ export function createMirror(ctx: Ctx): Level {
   const fly = makeButterfly("morpho");
   fly.group.scale.setScalar(0.8);
   const walker = makeWalker();
+  // человек играет от первого лица: туловище и голова скрыты от глаз, но видны в отражении озера
+  const ownBody = walker.group.children.slice(0, 2);
+  let hideOwn = false;
+  const reflect = lake.mesh.onBeforeRender;
+  lake.mesh.onBeforeRender = function (this: typeof lake.mesh, ...args) {
+    ownBody.forEach((o) => (o.visible = true));
+    reflect.apply(this, args);
+    ownBody.forEach((o) => (o.visible = !hideOwn));
+  };
   const godModel = makeOldGod();
   godModel.group.position.y = -3;
   godModel.group.rotation.y = Math.PI;
@@ -294,7 +303,9 @@ export function createMirror(ctx: Ctx): Level {
       fly.group.rotation.set(0, yaw, input.x * -0.3, "YXZ");
       fly.animate(t, 10 + Math.abs(speedNow) * 0.6);
       walker.group.position.copy(pos);
-      walker.group.rotation.y = yaw + (speedNow < -0.2 ? 0 : Math.PI);
+      walker.group.rotation.y = yaw + Math.PI;
+      hideOwn = form === 2 && waking < 0;
+      ownBody.forEach((o) => (o.visible = !hideOwn));
       walker.animate(dt, Math.abs(speedNow));
       godAvatar.position.copy(pos);
       godAvatar.position.y += Math.sin(t * 0.8) * 0.25;
@@ -316,7 +327,10 @@ export function createMirror(ctx: Ctx): Level {
         pos.z - fwdZ * Math.cos(pitch) * dist,
       );
       cam.y = Math.max(0.6, cam.y);
-      if (waking < 0) {
+      if (waking < 0 && form === 2) {
+        camera.position.set(pos.x + fwdX * 0.12, pos.y + 1.75 + Math.sin(t * 9) * 0.03 * Math.min(1, Math.abs(speedNow) / 3), pos.z + fwdZ * 0.12);
+        camera.rotation.set(-pitch, yaw, 0, "YXZ");
+      } else if (waking < 0) {
         camera.position.lerp(cam, 1 - Math.exp(-dt * 5));
         camera.lookAt(pos.x, pos.y + lift, pos.z);
       } else if (chosen) {
