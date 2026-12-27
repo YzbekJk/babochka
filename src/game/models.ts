@@ -351,7 +351,7 @@ export function makeOldGod(): OldGod {
     halo.add(m);
   }
   group.add(halo);
-  const light = new THREE.PointLight(0xffc89a, 3, 8, 2);
+  const light = new THREE.PointLight(0xffc89a, 1.4, 8, 2);
   light.position.set(0.6, 4.2, 1.8);
   group.add(light);
 
